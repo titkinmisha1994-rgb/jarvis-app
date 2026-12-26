@@ -9,9 +9,9 @@ function doGet(e) {
   if (j.reply) try { j.audio = say_(j.reply); } catch (x) { console.error('голос: ' + x); }
   return out_(j); // нет audio — команда на iPhone прочитает reply сама
 }
-// До ~20 секунд речи: целые предложения, остальное видно на экране
+// До ~15 секунд речи: чем короче, тем меньше ждать: целые предложения, остальное видно на экране
 function short_(text) {
-  const t = String(text).replace(/https?:\/\/\S+/g, 'ссылка').replace(/[*_#`•]/g, '').replace(/\s+/g, ' ').trim(), max = 300;
+  const t = String(text).replace(/https?:\/\/\S+/g, 'ссылка').replace(/[*_#`•]/g, '').replace(/\s+/g, ' ').trim(), max = 200;
   if (t.length <= max) return t;
   const c = t.slice(0, max), i = Math.max(c.lastIndexOf('. '), c.lastIndexOf('! '), c.lastIndexOf('? '));
   return i > 80 ? c.slice(0, i + 1) : c.slice(0, c.lastIndexOf(' ')) + '.';
