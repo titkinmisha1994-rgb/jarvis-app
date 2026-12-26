@@ -14,7 +14,7 @@ const files = new Map(); // расшифрованные файлы до зак�
 function toast(t) { const e = $("#toast"); e.textContent = t; e.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("on"), 4200); }
 const ago = (ms) => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? "только что" : m < 60 ? `${m} мин назад` : m < 1440 ? `${Math.round(m / 60)} ч назад` : new Date(ms).toLocaleDateString("ru", { day: "numeric", month: "long" }); };
 const isoDay = (k = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Yerevan" }).format(Date.now() + k * 864e5);
-const plural = (n, a, b, c) => (n % 10 === 1 && n % 100 !== 11 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 10 || n % 100 > 20) ? b : c);
+const low = (s) => s.toLowerCase().replace("youtube", "YouTube").replace("reels", "Reels");
 
 // ---- запуск ----
 (async () => {
@@ -45,7 +45,7 @@ async function refresh() {
 }
 $("#reload").onclick = refresh;
 document.addEventListener("visibilitychange", () => { if (!document.hidden && (!data || Date.now() - data.at > 60000)) refresh(); });
-nav.onclick = (e) => { const b = e.target.closest("[data-tab]"); if (b) { go(b.dataset.tab); scrollTo(0, 0); } };
+nav.onclick = (e) => { const b = e.target.closest("[data-tab]"); if (b) { scrollTo(0, 0); go(b.dataset.tab); } };
 function go(t) { tab = t; nav.querySelectorAll("button").forEach((b) => (b.dataset.tab === t ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"))); draw(); }
 function draw() {
   if (nav.hidden) return;
@@ -74,7 +74,7 @@ const VIEW = {
       return `<article class="card post${done ? " done" : ""}" data-id="${x.id}"><div class="pv" data-thumb="${x.thumb || ""}">${svg(IC.post)}</div>
       <div class="pi"><h3>${esc(x.name)}</h3>${x.title ? `<p class="t">${esc(x.title)}</p>` : ""}<p class="mut">${esc(x.when || "Время не указано")}</p><p class="mut">${esc(x.where || "Куда — не указано")}</p>${x.miss.length ? `<p class="warn">${esc(x.miss.join("; "))}</p>` : ""}</div>
       <div class="acts">${x.video ? `<button class="btn main" data-file="video">${f ? "Сохранить видео" : `Скачать видео, ${Math.max(1, Math.round(x.video.size / 1e6))} МБ`}</button>` : ""}${x.cover ? `<button class="btn" data-file="cover">${files.get(x.cover.file) ? "Сохранить обложку" : "Скачать обложку"}</button>` : ""}
-      ${splitCaption(x.caption).map((c, i) => `<button class="btn" data-copy="${i}">Скопировать: ${esc(c.name.toLowerCase())}</button>`).join("")}</div>
+      ${splitCaption(x.caption).map((c, i) => `<button class="btn" data-copy="${i}">Скопировать: ${esc(low(c.name))}</button>`).join("")}</div>
       ${x.caption ? `<details><summary>Показать текст</summary><pre>${esc(x.caption)}</pre></details>` : ""}
       ${x.day === isoDay() ? (done ? `<p class="ok">Выложено, записано в журнал</p>` : `<button class="btn go" data-posted>Выложено</button>`) : ""}</article>`; };
     return head("Выложить", pub?.at ? `Собрано на Mac ${ago(pub.at)}` : "") + (pubError ? `<p class="warn card">${esc(pubError)}</p>` : "") +
@@ -116,7 +116,7 @@ main.addEventListener("click", async (e) => {
   if (b.id === "pushtest") { b.disabled = true; try { await call(access, { a: "test" }); toast("Отправил. Придёт через несколько секунд."); } catch (x) { toast(x.message); } b.disabled = false; return; }
   const art = b.closest("[data-id]"); if (!art) return;
   const x = Object.values(pub.days).flat().find((i) => i.id === art.dataset.id); if (!x) return;
-  if (b.dataset.copy) { const c = splitCaption(x.caption)[b.dataset.copy]; try { await navigator.clipboard.writeText(c.text); toast(`Скопировано: ${c.name.toLowerCase()}`); } catch { $("details", art).open = true; toast("Не получилось скопировать. Текст открыт ниже."); } return; }
+  if (b.dataset.copy) { const c = splitCaption(x.caption)[b.dataset.copy]; try { await navigator.clipboard.writeText(c.text); toast(`Скопировано: ${low(c.name)}`); } catch { $("details", art).open = true; toast("Не получилось скопировать. Текст открыт ниже."); } return; }
   if (b.dataset.file) return getFile(b, x[b.dataset.file], b.dataset.file === "video" ? "видео" : "обложку");
   if ("posted" in b.dataset) {
     b.disabled = true; b.textContent = "Записываю";
@@ -134,10 +134,10 @@ async function getFile(b, f, what) {
   if (ios && navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).catch((e) => { if (e.name !== "AbortError") toast("Не получилось открыть меню. Нажми ещё раз."); });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
-async function loadThumbs() { for (const el of main.querySelectorAll("[data-thumb]")) { const n = el.dataset.thumb; if (!n) continue; try { if (!files.has(n)) files.set(n, new Blob([await openFile(access, n)], { type: "image/webp" })); const u = URL.createObjectURL(files.get(n)); el.innerHTML = `<img alt="" src="${u}">`; $("img", el).onload = () => URL.revokeObjectURL(u); } catch {} } }
+function loadThumbs() { main.querySelectorAll("[data-thumb]").forEach(async (el) => { const n = el.dataset.thumb; if (!n) return; try { if (!files.has(n)) files.set(n, new Blob([await openFile(access, n)], { type: "image/jpeg" })); const u = URL.createObjectURL(files.get(n)); el.innerHTML = `<img alt="" src="${u}">`; $("img", el).onload = () => URL.revokeObjectURL(u); } catch (e) { console.warn("превью", e.message); } }); }
 
 // ---- разговор ----
-const scrollChat = () => { const c = $(".chat"); if (c) c.scrollTop = c.scrollHeight; };
+const scrollChat = () => requestAnimationFrame(() => scrollTo(0, document.documentElement.scrollHeight));
 main.addEventListener("submit", (e) => { e.preventDefault(); const t = $("textarea", main), v = t.value.trim(); if (v) { t.value = ""; t.blur(); ask(v); } });
 main.addEventListener("keydown", (e) => { if (e.target.matches("textarea") && e.key === "Enter" && !e.shiftKey && !ios) { e.preventDefault(); e.target.form.requestSubmit(); } });
 main.addEventListener("input", (e) => { if (e.target.matches("textarea")) { e.target.style.height = "auto"; e.target.style.height = Math.min(140, e.target.scrollHeight) + "px"; } });
