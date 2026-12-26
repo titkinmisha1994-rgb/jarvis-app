@@ -1,11 +1,12 @@
 // ---------- голос Daro (Gemini TTS, бесплатный уровень) ----------
 // Звук отдаётся прямо в ответе (base64 WAV): файлы на Диске не копятся и ссылок наружу нет.
-const TTS_MODEL = 'gemini-3.8-flash-tts', TTS_NAME = 'Daro';
+// Бесплатно 10 ответов в день на каждую модель: кончилась первая — говорит вторая тем же голосом
+const TTS_MODELS = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts'], TTS_NAME = 'Daro';
 function doGet(e) {
   const res = doGetText_(e), p = (e && e.parameter) || {};
   if (p.voice !== '1') return res;
   const j = JSON.parse(res.getContent());
-  if (j.reply) try { j.audio = say_(j.reply).data; } catch (x) { console.error('голос: ' + x); }
+  if (j.reply) try { j.audio = say_(j.reply); } catch (x) { console.error('голос: ' + x); }
   return out_(j); // нет audio — команда на iPhone прочитает reply сама
 }
 // До ~20 секунд речи: целые предложения, остальное видно на экране
@@ -29,17 +30,19 @@ function ttsVoice_() {
   if (!f) throw new Error('голос не найден, в ответе ' + l.length + ': ' + JSON.stringify(l[0] || {}).slice(0, 300));
   v = String(f.id || f.voice || f.name).replace(/^voices\//, ''); P.setProperty('TTS_VOICE', v); return v;
 }
-function say_(text) {
+function say_(text, lite) {
   const day = Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyy-MM-dd'); // лимит Google обновляется по этому времени
-  if (P.getProperty('TTS_OFF') === day) throw new Error('дневной лимит голоса кончился');
-  let r;
-  try {
-    r = ttsFetch_('interactions', {model: TTS_MODEL, store: false, input: [{type: 'user_input', content: [{type: 'text', text: short_(text), annotations: [{type: 'speech_metadata', style: 'спокойно, уверенно, по-деловому'}]}]}], response_format: {type: 'audio'}, generation_config: {speech_config: [{voice: ttsVoice_()}]}});
-  } catch (x) { if (x.code === 429 && /per.?day/i.test(x.message)) P.setProperty('TTS_OFF', day); throw x; }
-  const a = [].concat.apply([], (r.steps || []).map((s) => s.content || [])).filter((c) => c.type === 'audio' && c.data).pop();
-  if (!a) throw new Error('пустой ответ голоса');
-  const n = JSON.parse(P.getProperty('TTS_COUNT') || '{}'); P.setProperty('TTS_COUNT', JSON.stringify({d: day, n: n.d === day ? n.n + 1 : 1}));
-  return {data: wav_(a.data, a.mime_type || a.mimeType || ''), left: null};
+  let last = new Error('дневной лимит голоса кончился');
+  for (const m of lite ? TTS_MODELS.slice(1) : TTS_MODELS) {
+    if (P.getProperty('TTS_OFF_' + m) === day) continue;
+    try {
+      const r = ttsFetch_('interactions', {model: m, store: false, input: [{type: 'user_input', content: [{type: 'text', text: short_(text), annotations: [{type: 'speech_metadata', style: 'спокойно, уверенно, по-деловому'}]}]}], response_format: {type: 'audio'}, generation_config: {speech_config: [{voice: ttsVoice_()}]}});
+      const a = [].concat.apply([], (r.steps || []).map((s) => s.content || [])).filter((c) => c.type === 'audio' && c.data).pop();
+      if (a) return wav_(a.data, a.mime_type || a.mimeType || '');
+      last = new Error('пустой ответ голоса');
+    } catch (x) { last = x; if (x.code === 429 && /per.?day/i.test(x.message)) P.setProperty('TTS_OFF_' + m, day); }
+  }
+  throw last;
 }
 // Если пришёл «голый» звук без заголовка, добавляем заголовок WAV
 function wav_(b64, mime) {
