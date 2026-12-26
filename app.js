@@ -123,12 +123,16 @@ main.addEventListener("click", async (e) => {
     try { const r = await call(access, { a: "posted", id: x.id, name: x.name, project: x.project, where: x.where }); data.posted[x.id] = Date.now(); toast(r.reply); draw(); refresh(); } catch (er) { b.disabled = false; b.textContent = "Выложено"; toast(er.message); }
   }
 });
+const loading = new Set();
 async function getFile(b, f, what) {
   let blob = files.get(f.file);
   if (!blob) { // на iPhone сохранять можно только сразу после нажатия, поэтому скачивание и сохранение — два нажатия
-    b.disabled = true;
-    try { blob = new Blob([await openFile(access, f.file, (p) => (b.textContent = `Скачиваю ${Math.round(p * 100)}%`))], { type: f.type }); files.set(f.file, blob); } catch (e) { b.disabled = false; b.textContent = "Ещё раз"; return toast(e.message); }
-    b.disabled = false; b.textContent = "Сохранить " + what; if (ios) return toast(`Готово. Нажми «Сохранить ${what}».`);
+    if (loading.has(f.file)) return; loading.add(f.file);
+    const id = b.closest("[data-id]").dataset.id, kind = b.dataset.file; // экран мог обновиться: кнопку каждый раз ищем заново
+    const label = (t, off) => { const x = main.querySelector(`[data-id="${id}"] [data-file="${kind}"]`); if (x) { x.textContent = t; x.disabled = off; } };
+    label("Скачиваю", true);
+    try { blob = new Blob([await openFile(access, f.file, (p) => label(`Скачиваю ${Math.round(p * 100)}%`, true))], { type: f.type }); files.set(f.file, blob); } catch (e) { label("Скачать ещё раз", false); return toast(e.message); } finally { loading.delete(f.file); }
+    label("Сохранить " + what, false); if (ios) return toast(`Готово. Нажми «Сохранить ${what}».`);
   }
   const file = new File([blob], f.name, { type: f.type });
   if (ios && navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).catch((e) => { if (e.name !== "AbortError") toast("Не получилось открыть меню. Нажми ещё раз."); });
