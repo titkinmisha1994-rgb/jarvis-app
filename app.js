@@ -146,12 +146,12 @@ main.addEventListener("submit", (e) => { e.preventDefault(); const t = $("textar
 main.addEventListener("keydown", (e) => { if (e.target.matches("textarea") && e.key === "Enter" && !e.shiftKey && !ios) { e.preventDefault(); e.target.form.requestSubmit(); } });
 main.addEventListener("input", (e) => { if (e.target.matches("textarea")) { e.target.style.height = "auto"; e.target.style.height = Math.min(140, e.target.scrollHeight) + "px"; } });
 function speak(t) { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = "ru-RU"; const v = speechSynthesis.getVoices().filter((x) => x.lang.startsWith("ru")); u.voice = v.find((x) => /premium|enhanced|улучш/i.test(x.name)) || v[0] || null; speechSynthesis.speak(u); } catch {} }
-// Голос Daro приходит из скрипта отдельно от текста; если его нет дольше 20 секунд или кончился лимит, читает сам телефон
+// Голос Daro приходит из скрипта отдельно от текста; если его нет дольше 40 секунд или кончился лимит, читает сам телефон
 const player = new Audio(), SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA="; let turn = 0;
 const unlock = () => { turn++; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } catch {} player.src = SILENCE; player.play().catch(() => {}); }; // iPhone говорит только после нажатия
 async function voiceOut(t) {
   const my = ++turn;
-  try { const r = await call(access, { a: "say", t }, 20000); if (my !== turn) return; player.src = "data:audio/wav;base64," + r.audio; await player.play(); } catch (e) { console.warn("голос", e.message); if (my === turn) speak(t); }
+  try { const r = await call(access, { a: "say", t }, 40000); if (my !== turn) return; player.src = "data:audio/wav;base64," + r.audio; await player.play(); } catch (e) { console.warn("голос", e.message); if (my === turn) speak(t); }
 }
 async function ask(q, voice) {
   if (ask.on) return toast("Подожди ответа."); ask.on = true; if (!voice) unlock();
