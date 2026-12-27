@@ -95,7 +95,7 @@ const VIEW = {
   ask() {
     const h = [...(data?.chat || []).map(([w, t]) => ({ me: /^Михаил/.test(w), t })), ...chat];
     return `<div class="chat">${h.map((m) => `<p class="${m.me ? "me" : "he"}${m.wait ? " wait" : ""}">${esc(m.t)}</p>`).join("") || `<p class="he">Спроси «что сегодня?» или расскажи, что сделал. Я запишу в журнал.</p>`}</div>
-      <form class="say"><div class="quick"><button type="button" data-q="Что сегодня?">Что сегодня?</button><button type="button" data-q="Что завтра?">Что завтра?</button><button type="button" data-q="Отмени">Отмени запись</button></div>
+      <form class="say"><div class="quick"><button type="button" data-q="Что сегодня?">Что сегодня?</button><button type="button" data-q="Что завтра?">Что завтра?</button><button type="button" data-q="Отмени">Отмени запись</button><button type="button" id="daro" role="switch" aria-checked="${daroOn()}">Голос Daro: ${daroOn() ? "вкл" : "выкл"}</button></div>
       <textarea rows="1" placeholder="Напиши или продиктуй" aria-label="Сообщение Джарвису"></textarea><button type="button" id="mic" aria-label="Говорить">${svg(IC.ask)}</button><button class="send" aria-label="Отправить">${svg("M12 19V5M6 11l6-6 6 6")}</button></form>`;
   },
   feed() {
@@ -112,6 +112,7 @@ main.addEventListener("click", async (e) => {
   if (b.dataset.go) { go(b.dataset.go); return scrollTo(0, 0); }
   if (b.dataset.q) return ask(b.dataset.q);
   if (b.id === "mic") return mic(b);
+  if (b.id === "daro") { const on = !daroOn(); localStorage.daro = on ? "1" : "0"; if (!on) { turn++; player.pause(); } b.setAttribute("aria-checked", on); b.textContent = `Голос Daro: ${on ? "вкл" : "выкл"}`; return toast(on ? "Голос Daro включён. Он тратит лимит, общий с сериями." : "Отвечаю обычным голосом."); }
   if (b.id === "pushon") return pushOn(b);
   if (b.id === "pushtest") { b.disabled = true; try { await call(access, { a: "test" }); toast("Отправил. Придёт через несколько секунд."); } catch (x) { toast(x.message); } b.disabled = false; return; }
   const art = b.closest("[data-id]"); if (!art) return;
@@ -146,12 +147,14 @@ main.addEventListener("submit", (e) => { e.preventDefault(); const t = $("textar
 main.addEventListener("keydown", (e) => { if (e.target.matches("textarea") && e.key === "Enter" && !e.shiftKey && !ios) { e.preventDefault(); e.target.form.requestSubmit(); } });
 main.addEventListener("input", (e) => { if (e.target.matches("textarea")) { e.target.style.height = "auto"; e.target.style.height = Math.min(140, e.target.scrollHeight) + "px"; } });
 function speak(t) { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = "ru-RU"; const v = speechSynthesis.getVoices().filter((x) => x.lang.startsWith("ru")); u.voice = v.find((x) => /premium|enhanced|улучш/i.test(x.name)) || v[0] || null; speechSynthesis.speak(u); } catch {} }
-// Голос Daro приходит из скрипта отдельно от текста; если его нет дольше 40 секунд или кончился лимит, читает сам телефон
+// По умолчанию ответ читает сам телефон или браузер. Голос Daro — только если включён переключателем: его бесплатный лимит бережём для серий
+const daroOn = () => localStorage.daro === "1";
+// Daro приходит из скрипта отдельно от текста; если его нет дольше 40 секунд или кончился лимит, читает сам телефон
 const player = new Audio(), SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA="; let turn = 0;
 const unlock = () => { turn++; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } catch {} player.src = SILENCE; player.play().catch(() => {}); }; // iPhone говорит только после нажатия
 async function voiceOut(t) {
-  const my = ++turn;
-  try { const r = await call(access, { a: "say", t }, 40000); if (my !== turn) return; player.src = "data:audio/wav;base64," + r.audio; await player.play(); } catch (e) { console.warn("голос", e.message); if (my === turn) speak(t); }
+  const my = ++turn; if (!daroOn()) return speak(t);
+  try { const r = await call(access, { a: "say", t, daro: 1 }, 40000); if (my !== turn) return; player.src = "data:audio/wav;base64," + r.audio; await player.play(); } catch (e) { console.warn("голос", e.message); if (my === turn) speak(t); }
 }
 async function ask(q, voice) {
   if (ask.on) return toast("Подожди ответа."); ask.on = true; if (!voice) unlock();

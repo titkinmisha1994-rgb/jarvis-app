@@ -215,6 +215,7 @@ function doPost(e) {
       remember_('Михаил (приложение)', text); remember_('Джарвис', r.reply);
       return out_({text: text, reply: r.reply});
     }
+    if (b.a === 'say') return out_(b.daro === 1 ? {audio: say_(String(b.t || ''))} : {error: 'Голос Daro выключен'}); // только по переключателю в приложении
     if (b.a === 'posted') return out_(posted_(b));
     if (b.a === 'undo') return out_({reply: undoLast_()});
     if (b.a === 'subscribe') return out_(subscribe_(b));

@@ -4,7 +4,8 @@
 const TTS_MODELS = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts'], TTS_NAME = 'Daro';
 function doGet(e) {
   const res = doGetText_(e), p = (e && e.parameter) || {};
-  if (p.voice !== '1') return res;
+  // По умолчанию Daro выключен: лимит бережём для серий. Вернуть для команд iPhone — свойство скрипта DARO_KOMANDY = 1
+  if (p.voice !== '1' || P.getProperty('DARO_KOMANDY') !== '1') return res;
   const j = JSON.parse(res.getContent());
   if (j.reply) try { j.audio = say_(j.reply); } catch (x) { console.error('голос: ' + x); }
   return out_(j); // нет audio — команда на iPhone прочитает reply сама
